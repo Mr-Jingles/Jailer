@@ -23,19 +23,8 @@ namespace Jailer.Services
         private const string IPv6Pattern = @"(?:[a-fA-F0-9]{1,4}:){7}[a-fA-F0-9]{1,4}|(?:[a-fA-F0-9]{1,4}(?::[a-fA-F0-9]{1,4}){0,6}::(?:[a-fA-F0-9]{1,4}(?::[a-fA-F0-9]{1,4}){0,6})?|::(?:[a-fA-F0-9]{1,4}(?::[a-fA-F0-9]{1,4}){0,7}))";
         private const string HostPattern = $@"({IPv4Pattern}|{IPv6Pattern})";
 
-        // fail2ban's __prefix_line is "month day time host" — but real syslog lines carry the
-        // program tag after the hostname ("Jan 15 10:23:45 myhost sshd[123]: Failed ..."), so we
-        // match the timestamp and then let a lazy run of 'token' consume whatever host/tag tokens
-        // precede the message. Each token is followed by its trailing whitespace (consumed, so
-        // filters that start with their own literal space still work); the ':' after a tag such as
-        // "sshd[123]:" is part of the token itself (\S). The laziness guarantees we stop as early
-        // as the filter allows. Each iteration consumes at least one non-space character, so the
-        // repetition cannot backtrack exponentially.
-        //
-        // A token may also be the final one on the line: when the rest of the filter starts with
-        // a partial token (e.g. "sshd\[1\]:" after "%(__prefix_line)s "), the run must be able to
-        // stop right before that last token, so each iteration accepts trailing whitespace OR end
-        // of line ("(?:\s+|$)").
+        // Matches "month day time", then a lazy run of host/tag tokens (each with its trailing
+        // whitespace or end-of-line) before the message, so filters may start mid-token.
         private const string PrefixLinePattern =
             @"(?:\S+\s+\d{1,2}\s+\d{1,2}:\d{2}:\d{2}\s+)(?:\S+:?(?:\s+|$))*?";
 

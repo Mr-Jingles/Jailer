@@ -53,10 +53,10 @@ public sealed class ProcessCommandRunner : ICommandRunner
             var stdout = await stdoutTask;
             var stderr = await stderrTask;
 
-                if (process.ExitCode != 0)
-                {
-                    _logger.Warning("Command '{0} {1}' failed (exit {2}): {3}", fileName, string.Join(' ', arguments), process.ExitCode, stderr.Trim());
-                }
+            if (process.ExitCode != 0)
+            {
+                _logger.Warning("Command '{0} {1}' failed (exit {2}): {3}", fileName, string.Join(' ', arguments), process.ExitCode, stderr.Trim());
+            }
 
             return new CommandResult(process.ExitCode, stdout, stderr);
         }
@@ -122,13 +122,7 @@ public sealed class IptablesService : IIptablesService
 
     private string BuildComment(string ip) => $"{CommentPrefix}{ip}";
 
-    /// <summary>
-    /// Normalizes an IP address to its canonical string form (compressed IPv6, e.g.
-    /// 2001:db8:3c4d:0015:: -> 2001:db8:3c4d:15::). iptables normalizes the -s argument
-    /// but stores --comment verbatim, so jail/unjail must always use the same form or
-    /// the comment rebuilt at unjail time will not match the one stored at jail time.
-    /// Unparseable input is returned unchanged.
-    /// </summary>
+    /// <summary>Normalizes an IP to its canonical string form so jail/unjail always use the same spelling; unparseable input passes through.</summary>
     private static string NormalizeIp(string ip)
     {
         if (System.Net.IPAddress.TryParse(ip, out var address))
@@ -143,8 +137,8 @@ public sealed class IptablesService : IIptablesService
     {
         if (System.Net.IPAddress.TryParse(ip, out var address))
         {
-            return address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 
-                ? _options.Ip6Executable 
+            return address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+                ? _options.Ip6Executable
                 : _options.Executable;
         }
         return _options.Executable;
@@ -193,8 +187,7 @@ public sealed class IptablesService : IIptablesService
 
         var executable = GetExecutable(ip);
 
-        // -D removes the first matching rule. Matching on source + comment guarantees we only
-        // remove Jailer's own entry and never any unrelated rules in the chain.
+        // Match on source + comment so we only ever remove Jailer's own rule.
         var result = await _runner.RunAsync(executable, new[]
         {
             "-D", _options.Chain,
@@ -216,8 +209,7 @@ public sealed class IptablesService : IIptablesService
     public async Task<IReadOnlyCollection<string>> GetJailedIpsAsync(CancellationToken cancellationToken = default)
     {
         var ips = new List<string>();
-        
-        // We need to check both iptables and ip6tables for rules.
+
         await AddJailedIpsFromBinary(_options.Executable, _options.Chain, ips, cancellationToken);
         await AddJailedIpsFromBinary(_options.Ip6Executable, _options.Chain, ips, cancellationToken);
 
@@ -259,8 +251,6 @@ public sealed class IptablesService : IIptablesService
 
                 if (System.Net.IPAddress.TryParse(candidate, out var parsed))
                 {
-                    // Normalize so callers comparing against raw input IPs (e.g. the
-                    // zero-padded form captured from a log line) still match.
                     ipList.Add(parsed.ToString());
                     break;
                 }
@@ -272,7 +262,7 @@ public sealed class IptablesService : IIptablesService
     {
         _logger.Information("Cleaning up all Jailer-marked rules...");
         var jailedIps = await GetJailedIpsAsync(cancellationToken).ConfigureAwait(false);
-        
+
         foreach (var ip in jailedIps)
         {
             await UnjailAsync(ip, cancellationToken).ConfigureAwait(false);
