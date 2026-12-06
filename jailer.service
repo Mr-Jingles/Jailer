@@ -13,8 +13,6 @@ Restart=always
 RestartSec=5
 KillMode=mixed
 TimeoutStopSec=30
-StandardOutput=journal|syslog:appname=jailer
-StandardError=journal|syslog:appname=jailer
 SyslogIdentifier=jailer
 
 # Resource limits
