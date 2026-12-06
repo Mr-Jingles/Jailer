@@ -2,28 +2,33 @@
 
 ## What this project is
 
-A small, single-binary .NET 8 reimplementation of fail2ban's core idea: tail log files for repeated failures and ban the offending IPv4 address with `iptables` until the ban expires. One trimmed, self-contained binary that runs as a systemd service on Linux and depends only on `iptables`. No Python runtime, no plugin system, no configuration sprawl — keep it that way.
+A small, single-binary .NET 10 reimplementation of fail2ban's core idea: tail log files for repeated failures and ban the offending IPv4 or IPv6 address with `iptables` (or `ip6tables`) until the ban expires. One trimmed, self-contained binary that runs as a systemd service on Linux and depends only on `iptables`/`ip6tables`. No Python runtime, no plugin system, no configuration sprawl — keep it that way.
 
 ## Architecture
 
 - **Jails** are defined in a single JSON file (`jails.json`) next to the executable: each jail has `name`, `logFile`, `regex` (.NET regex or fail2ban filter syntax), `attempts`, and `banTime` (in **minutes**).
 - **Program.cs** loads `jails.json` from `AppContext.BaseDirectory` using a source-generated JSON serializer (`JailerJsonContext`) — reflection-based configuration binding is deliberately avoided because the trimmer silently breaks it.
 - **Fail2BanFilter** (`Services/Fail2BanFilter.cs`) translates fail2ban filter syntax — `<HOST>`, `%(__prefix_line)s` and other `%(...)s` variables, multi-line filters (each line an independent alternative) — into equivalent .NET regexes at startup. Plain .NET patterns pass through unchanged.
-- **LogMonitorService** tails log files from the end, extracts IPv4 addresses from matched lines (`ExtractIp` prefers a parenthesised address — fail2ban's `<HOST>` convention for lines like `refused connect from X (Y)`), and accumulates per-IP attempt counts within a fixed 24-hour window.
+- **LogMonitorService** tails log files from the end, extracts IPv4 or IPv6 addresses from matched lines (`ExtractIp` prefers a parenthesised address — fail2ban's `<HOST>` convention for lines like `refused connect from X (Y)`), and accumulates per-IP attempt counts within a fixed 24-hour window.
 - **HostService** wires its collaborators manually in the constructor (`ProcessCommandRunner` → `IptablesService`, plus `LogMonitorService`) and runs two independent `PeriodicTimer` loops: a 1-minute log check (safety net) and a 30-second expiry cleanup.
-- On threshold breach the IP is jailed **immediately** via the `ViolationDetected` callback, which HostService handles in a detached `Task.Run` so iptables failures never block the log-reading loop. The rule: `iptables -I INPUT -s <ip> --comment jailer:<ip> DROP`. Rules are tagged with the `jailer:` comment so Jailer only ever removes its own entries; on startup it cleans up leftover `jailer:` rules.
+- On threshold breach the IP is jailed **immediately** via the `ViolationDetected` callback, which HostService handles in a detached `Task.Run` so iptables failures never block the log-reading loop. The rule: `iptables -I INPUT -s <ip> --comment jailer:<ip> DROP` (or `ip6tables` for IPv6). Rules are tagged with the `jailer:` comment so Jailer only ever removes its own entries; on startup it cleans up leftover `jailer:` rules.
 - A cleanup loop releases bans at most 30 s after expiry and prints a per-jail state summary whenever state changes.
 
 ## Hard constraints — do not change without explicit request
 
 - **No dependency injection** other than to bootstrap between `Program.cs` and `HostService.cs`. Wire services manually; don't introduce DI containers or constructor-injected service graphs beyond that one hop.
-- **iptables only**, fixed to chain `INPUT`, target `DROP`. No nftables, no firewalld.
-- **No persistent state.** Bans live in memory plus iptables rules; a restart removes Jailer's own leftover rules by design.
+- **iptables-only enforcement**, with dual executable support: `GetExecutable(ip)` selects `iptables` for IPv4 addresses and `ip6tables` for IPv6 addresses. Rules are always tagged with the `jailer:` comment so Jailer only ever removes its own entries; on startup it cleans up leftover `jailer:` rules from either tool.
+- **No persistent state.** Bans live in memory plus iptables/ip6tables rules; a restart removes Jailer's own leftover rules by design.
 - **24-hour attempt window is fixed** and not configurable per jail.
 
-## Not yet implemented (open for work, not design constraints)
+## Already implemented (no work needed here)
 
-- **Configurable iptables chain/target/executable.** `IptablesService` has an `IptablesOptions` class (defaults: `iptables` / `INPUT` / `DROP`) but the constructor hardcodes `_options = new IptablesOptions()` — nothing reads it from config yet. Note there is also a near-duplicate `IptablesSettings` in `Models/JailerOptions.cs`; consolidate if you touch this area.
+- Dual IPv4/IPv6 support via `ip6tables` — see `IptablesService.GetExecutable(ip)` for the selection logic.
+- Protection against an unjail loop caused by duplicate rules: when removing a ban, `UnjailAsync` runs in a do-while loop that deletes up to 5 matching iptables/ip6tables rules and rechecks after each deletion. This handles cases where multiple identical `jailer:<ip> DROP` rules were added for the same IP across multiple violation events; it stops once only one rule remains.
+
+## Not yet implemented (open for work)
+
+- **Configurable iptables chain/target/executable.** `IptablesService` has an `IptablesOptions` class (defaults: `iptables`, `INPUT`, `DROP`) but the constructor hardcodes `_options = new IptablesOptions()` — nothing reads it from config yet.
 - **Tail-only log reading.** Adding file rotation handling is fair game provided it can be done without making the program too much larger or slower.
 
 ## Conventions
