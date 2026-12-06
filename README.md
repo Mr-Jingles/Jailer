@@ -2,7 +2,7 @@
 
 **Jailer** is a small, single-binary reimplementation of the core idea behind [fail2ban](https://github.com/fail2ban/fail2ban): it watches log files for repeated failures (or any pattern you define) and bans the offending IP address with `iptables` until the ban expires.
 
-The goal is to keep fail2ban's behaviour while dropping its weight — no Python runtime, no plugin system, no configuration sprawl. Jailer is one trimmed, self-contained .NET 8 binary that runs as a systemd service on Linux and depends on nothing but `iptables`.
+The goal is to keep fail2ban's behaviour while dropping its weight — no Python runtime, no plugin system, no configuration sprawl. Jailer is one trimmed, self-contained .NET 10 binary that runs as a systemd service on Linux and depends on nothing but `iptables`.
 
 ## How it works
 
@@ -40,7 +40,7 @@ The goal is to keep fail2ban's behaviour while dropping its weight — no Python
 
 ## Build & deploy
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```bash
 # Run locally (any OS, for development)
