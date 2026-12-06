@@ -186,23 +186,42 @@ public sealed class IptablesService : IIptablesService
         }
 
         var executable = GetExecutable(ip);
+        int deletedCount = 0;
+        int loopCount = 0;
+        bool success = false;
 
         // Match on source + comment so we only ever remove Jailer's own rule.
-        var result = await _runner.RunAsync(executable, new[]
+        // If multiple identical rules exist (e.g. two rules for the same IP added in quick succession),
+        // each deletion removes one matching entry. Loop while deletions succeed to ensure all duplicates are removed.
+        do
         {
-            "-D", _options.Chain,
-            "-s", ip,
-            "-m", "comment", "--comment", BuildComment(ip),
-            "-j", _options.RuleTarget,
-        }, cancellationToken).ConfigureAwait(false);
+            loopCount++;
 
-        if (!result.Success)
+            var result = await _runner.RunAsync(executable, new[]
+            {
+                "-D", _options.Chain,
+                "-s", ip,
+                "-m", "comment", "--comment", BuildComment(ip),
+                "-j", _options.RuleTarget,
+            }, cancellationToken).ConfigureAwait(false);
+
+            if (result.Success)
+            {
+                deletedCount++;
+                // Continue to delete all matching rules — don't stop after one.
+            }
+            
+            success = result.Success;
+        } while (success && deletedCount > 0 && loopCount < 5);
+
+        if (deletedCount == 0)
         {
-            _logger.Error("Failed to unjail {0}: {1}", ip, result.StandardError.Trim());
+            // No matching rules were found — the IP was never jailed or the rule is gone.
+            _logger.Debug("No jail rule found for {0} after checking state.", ip);
             return false;
         }
 
-        _logger.Information("Unjailed {0}.", ip);
+        _logger.Information("Unjailed {0} ({1} rule(s) removed).", ip, deletedCount);
         return true;
     }
 
