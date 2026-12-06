@@ -2,23 +2,11 @@
 Description=Jailer — loads jail rules from jails.json and applies IP address/network ban policies to the iptables and ip6tables.
 After=network.target
 Requires=network.target
-StartLimitBurst=30
-StartLimitIntervalSec=60s
 
 [Service]
 Type=simple
 WorkingDirectory=/opt
 ExecStart=/opt/Jailer
-Restart=always
-RestartSec=5
-KillMode=mixed
-TimeoutStopSec=30
-SyslogIdentifier=jailer
-
-# Resource limits
-LimitNOFILE=64
-LimitNPROC=256
-MemoryMax=1G
 
 [Install]
 WantedBy=multi-user.target
