@@ -422,7 +422,7 @@ sealed class CapturingCommandRunner : ICommandRunner
         }
     }
 
-    public Task<CommandResult> RunAsync(string fileName, IEnumerable<string> arguments, CancellationToken cancellationToken = default)
+    public Task<CommandResult> RunAsync(string fileName, IEnumerable<string> arguments, bool supressOutput = false, CancellationToken cancellationToken = default)
     {
         var args = arguments.ToList();
         Invocations.Add(fileName + " " + string.Join(' ', args));

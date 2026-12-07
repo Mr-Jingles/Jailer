@@ -12,14 +12,14 @@ public sealed record CommandResult(int ExitCode, string StandardOutput, string S
 /// <summary>Executes iptables (and other Linux commands) via <see cref="Process"/> and captures output.</summary>
 public interface ICommandRunner
 {
-    Task<CommandResult> RunAsync(string fileName, IEnumerable<string> arguments, CancellationToken cancellationToken = default);
+    Task<CommandResult> RunAsync(string fileName, IEnumerable<string> arguments, bool supressOutput = false, CancellationToken cancellationToken = default);
 }
 
 public sealed class ProcessCommandRunner : ICommandRunner
 {
     private readonly ILogger _logger = Log.ForContext<ProcessCommandRunner>();
 
-    public async Task<CommandResult> RunAsync(string fileName, IEnumerable<string> arguments, CancellationToken cancellationToken = default)
+    public async Task<CommandResult> RunAsync(string fileName, IEnumerable<string> arguments, bool supressOutput = false, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -53,7 +53,7 @@ public sealed class ProcessCommandRunner : ICommandRunner
             var stdout = await stdoutTask;
             var stderr = await stderrTask;
 
-            if (process.ExitCode != 0)
+            if (process.ExitCode != 0 && !supressOutput)
             {
                 _logger.Warning("Command '{0} {1}' failed (exit {2}): {3}", fileName, string.Join(' ', arguments), process.ExitCode, stderr.Trim());
             }
@@ -163,7 +163,7 @@ public sealed class IptablesService : IIptablesService
             "-s", ip,
             "-m", "comment", "--comment", BuildComment(ip),
             "-j", _options.RuleTarget,
-        }, cancellationToken).ConfigureAwait(false);
+        }, false, cancellationToken).ConfigureAwait(false);
 
         if (!result.Success)
         {
@@ -203,7 +203,7 @@ public sealed class IptablesService : IIptablesService
                 "-s", ip,
                 "-m", "comment", "--comment", BuildComment(ip),
                 "-j", _options.RuleTarget,
-            }, cancellationToken).ConfigureAwait(false);
+            }, loopCount > 1 ,cancellationToken).ConfigureAwait(false);
 
             if (result.Success)
             {
@@ -237,7 +237,7 @@ public sealed class IptablesService : IIptablesService
 
     private async Task AddJailedIpsFromBinary(string executable, string chain, List<string> ipList, CancellationToken ct)
     {
-        var result = await _runner.RunAsync(executable, new[] { "-S", chain }, ct).ConfigureAwait(false);
+        var result = await _runner.RunAsync(executable, new[] { "-S", chain }, false ,ct).ConfigureAwait(false);
 
         if (!result.Success)
         {
